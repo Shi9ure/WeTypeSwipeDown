@@ -153,7 +153,7 @@ class WeTypeHook(
                 }
         }
 
-        findMethodUpwards(wxHldClass, "onStartInputView", EditorInfo::class.java, Boolean::class.javaPrimitiveType)?.let { m ->
+        findMethodUpwards(wxHldClass, "onStartInputView", EditorInfo::class.java, java.lang.Boolean.TYPE)?.let { m ->
             module.hook(m)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
