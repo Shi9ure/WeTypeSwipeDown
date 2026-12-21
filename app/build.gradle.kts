@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "io.github.shi9ure.wetypeswipedown"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "io.github.shi9ure.wetypeswipedown"
         minSdk = 28
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
     }
