@@ -38,4 +38,4 @@
 
 ## License
 
-[MIT License](LICENSE)
+This repository is licensed under the **[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)** (`SPDX-License-Identifier: LicenseRef-MITNC-1.0`), following [the-shop/mitnc](https://github.com/the-shop/mitnc).
