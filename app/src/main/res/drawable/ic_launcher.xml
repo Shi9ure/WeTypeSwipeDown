@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#07C160"
+        android:pathData="M20,0 L88,0 A20,20 0 0,1 108,20 L108,88 A20,20 0 0,1 88,108 L20,108 A20,20 0 0,1 0,88 L0,20 A20,20 0 0,1 20,0 Z" />
+    <!-- Minimal keyboard keycap outline -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M26,24 L82,24 A10,10 0 0,1 92,34 L92,66 A10,10 0 0,1 82,76 L26,76 A10,10 0 0,1 16,66 L16,34 A10,10 0 0,1 26,24 Z M28,32 A4,4 0 0,0 24,36 L24,62 A4,4 0 0,0 28,66 L80,66 A4,4 0 0,0 84,62 L84,36 A4,4 0 0,0 80,32 Z" />
+    <!-- Downward swipe arrow -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,38 L58,38 L58,72 L68,72 L54,90 L40,72 L50,72 Z" />
+</vector>

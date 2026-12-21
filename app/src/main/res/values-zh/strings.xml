@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">微信输入法下滑手势</string>
+    <string name="module_description">轻量级微信输入法 26 键下滑 &amp; 空格上滑快捷键模块（不 Hook 资源系统，零崩溃）</string>
+</resources>
