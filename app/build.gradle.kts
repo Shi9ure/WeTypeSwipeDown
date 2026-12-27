@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.shi9ure.wetypeswipedown"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     signingConfigs {
@@ -20,9 +20,9 @@ android {
             val keystorePath = System.getenv("KEYSTORE_PATH")
             if (!keystorePath.isNullOrBlank()) {
                 storeFile = file(keystorePath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "wetypeswipedown"
+                storePassword = requireNotNull(System.getenv("KEYSTORE_PASSWORD"))
                 keyAlias = System.getenv("KEY_ALIAS") ?: "release"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: "wetypeswipedown"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: storePassword
             }
         }
     }
@@ -36,10 +36,8 @@ android {
                 "proguard-rules.pro"
             )
             val ks = System.getenv("KEYSTORE_PATH")
-            signingConfig = if (!ks.isNullOrBlank()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            if (!ks.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }

@@ -28,43 +28,35 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Prepare signing keystore
+      - name: Build release
+        id: apk
+        env:
+          KEYSTORE_BASE64: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'release' }}
+          KEY_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && (secrets.KEY_PASSWORD || secrets.KEYSTORE_PASSWORD) || '' }}
         run: |
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
-          else
-            keytool -genkeypair -v \
-              -keystore "$RUNNER_TEMP/release.jks" \
-              -storetype PKCS12 \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -alias release \
-              -storepass wetypeswipedown \
-              -keypass wetypeswipedown \
-              -dname "CN=WeTypeSwipeDown, OU=OpenSource, O=Shi9ure, L=Unknown, ST=Unknown, C=CN"
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            export KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            unset KEYSTORE_BASE64
+          fi
+          gradle assembleRelease --no-daemon
+          if [[ -n "$KEYSTORE_PATH" ]]; then
+            cp app/build/outputs/apk/release/app-release.apk "WeTypeSwipeDown-$GITHUB_REF_NAME-release.apk"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Assemble Release APK
-        env:
-          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'wetypeswipedown' }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'release' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'wetypeswipedown' }}
-        run: gradle assembleRelease --no-daemon
-
-      - name: Rename APK
-        run: |
-          cp app/build/outputs/apk/release/app-release.apk WeTypeSwipeDown-v1.0.0-release.apk
-          ls -lh WeTypeSwipeDown-v1.0.0-release.apk
-
-      - name: Upload APK artifact
+      - name: Upload build for inspection
         uses: actions/upload-artifact@v4
         with:
-          name: WeTypeSwipeDown-release-apk
-          path: WeTypeSwipeDown-v1.0.0-release.apk
+          name: WeTypeSwipeDown-${{ github.run_number }}
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
 
-      - name: Create GitHub Release (on tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Create GitHub Release
+        if: steps.apk.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          files: WeTypeSwipeDown-v1.0.0-release.apk
+          files: WeTypeSwipeDown-${{ github.ref_name }}-release.apk
           generate_release_notes: true

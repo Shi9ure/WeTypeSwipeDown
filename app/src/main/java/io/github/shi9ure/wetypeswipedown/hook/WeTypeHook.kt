@@ -11,7 +11,6 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.shi9ure.wetypeswipedown.config.SwipeAction
 import io.github.shi9ure.wetypeswipedown.config.SwipeConfig
-import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.WeakHashMap
@@ -19,12 +18,12 @@ import kotlin.math.abs
 
 class WeTypeHook(
     private val module: XposedModule,
-    private val configProvider: () -> SwipeConfig
+    private val configProvider: () -> SwipeConfig,
+    private val imeProvider: () -> InputMethodService?
 ) {
     companion object {
         private const val TAG = "WeTypeSwipeDown"
-        private const val CLS_WX_HLD_SERVICE = "com.tencent.wetype.plugin.hld.WxHldService"
-        private const val CLS_S2_QWERTY = "com.tencent.wetype.plugin.hld.keyboard.selfdraw.S2ChineseQwertyKeyboard"
+        internal const val CLS_S2_QWERTY = "com.tencent.wetype.plugin.hld.keyboard.selfdraw.S2ChineseQwertyKeyboard"
         private const val CLS_KEY_DATA = "com.tencent.wetype.plugin.hld.keyboard.selfdraw.bean.KeyData"
         private const val MAX_SWIPE_DURATION_MS = 650L
         private val LETTER_ID_REGEX = Regex("^S\\d+_key_([a-zA-Z])$")
@@ -50,9 +49,6 @@ class WeTypeHook(
         }
     }
 
-    @Volatile
-    private var imeRef: WeakReference<InputMethodService>? = null
-
     private val states = WeakHashMap<View, GestureState>()
 
     private var qwertyBaseClass: Class<*>? = null
@@ -65,25 +61,14 @@ class WeTypeHook(
     private var keyDataGetIdMethod: Method? = null
     private var keyDataGetMainTextMethod: Method? = null
 
-    fun install(classLoader: ClassLoader) {
-        val wxHldClass = loadClassOrNull(classLoader, CLS_WX_HLD_SERVICE)
-        val s2QwertyClass = loadClassOrNull(classLoader, CLS_S2_QWERTY)
-        val keyDataClass = loadClassOrNull(classLoader, CLS_KEY_DATA)
+    fun install(s2QwertyClass: Class<*>): Boolean {
+        val keyDataClass = Class.forName(CLS_KEY_DATA, false, s2QwertyClass.classLoader)
 
-        if (wxHldClass == null || s2QwertyClass == null || keyDataClass == null) {
-            logI("Skip process (WeType HLD classes not loaded in this classloader)")
-            return
-        }
-
-        // 1. Hook WxHldService lifecycle to keep a weak reference to InputMethodService
-        hookImeLifecycle(wxHldClass)
-
-        // 2. Dynamically resolve unobfuscated -> obfuscated class & method anchors
         val qBase = s2QwertyClass.superclass
         val sdBase = qBase?.superclass
         if (qBase == null || sdBase == null || !View::class.java.isAssignableFrom(sdBase)) {
             logW("Unexpected keyboard class hierarchy: S2 -> $qBase -> $sdBase")
-            return
+            return false
         }
         qwertyBaseClass = qBase
 
@@ -91,7 +76,7 @@ class WeTypeHook(
         val getActionListener = findMethodUpwards(sdBase, "getKeyboardActionListener")
         if (getActionBtn == null) {
             logW("Could not find getActionButton() on ${sdBase.name}")
-            return
+            return false
         }
         getActionButtonMethod = getActionBtn
         getActionListenerMethod = getActionListener
@@ -122,11 +107,11 @@ class WeTypeHook(
         keyDataGetIdMethod = keyDataClass.getMethod("getId")
         keyDataGetMainTextMethod = keyDataClass.getMethod("getMainText")
 
-        // 3. Hook dispatchTouchEvent(MotionEvent) on selfdraw base ViewGroup (selfdraw.o)
+        // Intercept only the self-drawn keyboard, never a framework-wide touch method.
         val dispatchMethod = findMethodUpwards(sdBase, "dispatchTouchEvent", MotionEvent::class.java)
-        if (dispatchMethod == null) {
+        if (dispatchMethod == null || dispatchMethod.declaringClass.classLoader === View::class.java.classLoader) {
             logW("Could not find dispatchTouchEvent(MotionEvent) on ${sdBase.name}")
-            return
+            return false
         }
 
         module.hook(dispatchMethod)
@@ -134,48 +119,11 @@ class WeTypeHook(
             .intercept { chain -> handleDispatchTouchEvent(chain) }
 
         logI(
-            "Hooks installed cleanly: qwertyBase=${qBase.simpleName}, selfdrawBase=${sdBase.simpleName}, " +
+            "Hooks installed: qwertyBase=${qBase.simpleName}, selfdrawBase=${sdBase.simpleName}, " +
                 "keyItem=${keyItemClass.simpleName}, hitTest=${hitTestMethod?.name}, " +
                 "listenerDispatch=${listenerDispatchMethod?.name}"
         )
-    }
-
-    private fun hookImeLifecycle(wxHldClass: Class<*>) {
-        findMethodUpwards(wxHldClass, "onCreate")?.let { m ->
-            module.hook(m)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val self = chain.thisObject
-                    if (self is InputMethodService && wxHldClass.isInstance(self)) {
-                        imeRef = WeakReference(self)
-                    }
-                    chain.proceed()
-                }
-        }
-
-        findMethodUpwards(wxHldClass, "onStartInputView", EditorInfo::class.java, java.lang.Boolean.TYPE)?.let { m ->
-            module.hook(m)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val self = chain.thisObject
-                    if (self is InputMethodService && wxHldClass.isInstance(self)) {
-                        imeRef = WeakReference(self)
-                    }
-                    chain.proceed()
-                }
-        }
-
-        findMethodUpwards(wxHldClass, "onDestroy")?.let { m ->
-            module.hook(m)
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept { chain ->
-                    val self = chain.thisObject
-                    if (self != null && imeRef?.get() === self) {
-                        imeRef = null
-                    }
-                    chain.proceed()
-                }
-        }
+        return true
     }
 
     private fun handleDispatchTouchEvent(chain: XposedInterface.Chain): Any? {
@@ -193,8 +141,8 @@ class WeTypeHook(
             return chain.proceed()
         }
 
-        val ime = imeRef?.get()
-        if (config.passwordProtection && isPasswordField(ime?.currentInputEditorInfo)) {
+        val ime = imeProvider() ?: return chain.proceed()
+        if (config.passwordProtection && isPasswordField(ime.currentInputEditorInfo)) {
             states.remove(view)
             return chain.proceed()
         }
@@ -417,12 +365,6 @@ class WeTypeHook(
             InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
             else -> false
         }
-    }
-
-    private fun loadClassOrNull(cl: ClassLoader, name: String): Class<*>? = try {
-        Class.forName(name, false, cl)
-    } catch (_: Throwable) {
-        null
     }
 
     private fun findMethodUpwards(cls: Class<*>, name: String, vararg params: Class<*>): Method? {
