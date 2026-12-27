@@ -19,10 +19,11 @@ object ActionExecutor {
     private const val WETYPE_FN_SYMBOL_KEYBOARD = 15
     private const val WETYPE_FN_EMOJI_PANEL = 22
     private const val WETYPE_FN_VOICE_INPUT = 25
-    // WeType 4.0.2 uses distinct touchFunctionCode values for the chSwitch
-    // and enSwitch keys. Code 26 selects English and cannot switch back.
-    private const val WETYPE_FN_TO_ENGLISH = 7
-    private const val WETYPE_FN_TO_CHINESE = 8
+    // On WeType 4.0.2, code 26 opens English. The English layout's
+    // enSwitch (8) returns to the preferred IME layout. chSwitch (7)
+    // shares that return path and can leave a Chinese keyboard unchanged.
+    private const val WETYPE_FN_TO_ENGLISH = 26
+    private const val WETYPE_FN_FROM_ENGLISH = 8
     private const val ENGLISH_QWERTY =
         "com.tencent.wetype.plugin.hld.keyboard.selfdraw.S3EnglishQwertyKeyboard"
 
@@ -99,7 +100,7 @@ object ActionExecutor {
                 // layouts itself, so a module-side toggle would get out of sync.
                 val english = generateSequence<Class<*>>(keyboardView.javaClass) { it.superclass }
                     .any { it.name == ENGLISH_QWERTY }
-                val code = if (english) WETYPE_FN_TO_CHINESE else WETYPE_FN_TO_ENGLISH
+                val code = if (english) WETYPE_FN_FROM_ENGLISH else WETYPE_FN_TO_ENGLISH
                 dispatchWeTypeFunction(keyboardView, getActionListenerMethod, listenerDispatchMethod, code, log)
             }
 
